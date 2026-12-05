@@ -16,10 +16,11 @@ check: ## Format check, lint, unit tests (what the hooks run)
 test: ## Full test suite
 	uv run pytest
 
-ci: ## Lockfile check + check + full tests
+ci: ## Lockfile check, format check, lint, full test suite
 	uv lock --check
-	$(MAKE) check
-	uv run pytest tests/integration -q
+	uv run ruff format --check
+	uv run ruff check
+	uv run pytest
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-10s %s\n",$$1,$$2}'
