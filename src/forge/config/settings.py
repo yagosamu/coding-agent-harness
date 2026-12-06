@@ -16,7 +16,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -35,6 +35,13 @@ class MemoryLimits(BaseModel):
     max_bytes: int = Field(25_000, gt=0)
 
 
+class LLMSettings(BaseModel):
+    """Which model answers, and the key to reach it (OpenRouter for now)."""
+
+    model: str = "openrouter/free"
+    api_key: SecretStr = SecretStr("")
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="FORGE_",
@@ -44,6 +51,7 @@ class Settings(BaseSettings):
     )
 
     state_dir: Path = Path(".forge")
+    llm: LLMSettings = LLMSettings()
     tools: ToolLimits = ToolLimits()
     memory: MemoryLimits = MemoryLimits()
 

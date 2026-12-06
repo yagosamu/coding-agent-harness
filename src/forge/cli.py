@@ -1,10 +1,20 @@
 # run sai com código 2: isso já é um contrato para as evals. Exit diferente de zero significa trial
 # que não rodou. Daí em diante, o exit code é parte da interface.
 
+# chat provisório: usa click.prompt e asyncio.run a cada turno. É simples de propósito, porque a
+# TUI de verdade chega na etapa 2.5. Linha vazia ou Ctrl-D encerra.
+
+# Erro do modelo: no chat, a sessão continua. No run, o processo sai com código 3.
+# No modo interativo alguém pode tentar de novo. No headless, quem decide é o orquestrador.
+
+# Log de uso: o logger.info com requisições e tokens aparece se você rodar com FORGE_LOG_LEVEL=INFO.
+
 """Command-line entrypoint.
 
 Two ways in, sharing one harness: ``forge chat`` (interactive, the default) and
 ``forge run "<task>"`` (headless, one task then exit). Headless is what evals drive.
+
+Exit codes are part of the interface: 0 done, 1 configuration error, 3 model/provider error.
 """
 
 from __future__ import annotations
@@ -13,13 +23,34 @@ from forge.log import setup_logging
 
 setup_logging()
 
+import asyncio  # noqa: E402
 import logging  # noqa: E402
+from pathlib import Path  # noqa: E402
 
 import click  # noqa: E402
+from pydantic_ai.exceptions import AgentRunError, ModelAPIError  # noqa: E402
+from pydantic_ai.messages import ModelMessage  # noqa: E402
 
 from forge import __version__  # noqa: E402
+from forge.agent import AgentDeps, ConfigError, build_agent, build_model, run_turn  # noqa: E402
+from forge.config import get_settings  # noqa: E402
 
 logger = logging.getLogger(__name__)
+
+EXIT_CONFIG = 1
+EXIT_MODEL = 3
+
+
+def _print_chunk(text: str) -> None:
+    click.echo(text, nl=False)
+
+
+def _make_agent():
+    try:
+        return build_agent(build_model(get_settings().llm))
+    except ConfigError as exc:
+        click.echo(f"forge: {exc}", err=True)
+        raise SystemExit(EXIT_CONFIG) from exc
 
 
 @click.group(invoke_without_command=True)
@@ -34,15 +65,42 @@ def main(ctx: click.Context) -> None:
 @main.command()
 @click.option("--resume", "resume", default=None, help="Session id to resume, or 'latest'.")
 def chat(resume: str | None) -> None:
-    """Start an interactive session."""
+    """Start an interactive session. Empty line or Ctrl-D to quit."""
     logger.debug("chat requested (resume=%s)", resume)
-    click.echo("forge chat: not implemented yet (agent loop lands next).")
+    agent = _make_agent()
+    deps = AgentDeps(cwd=Path.cwd())
+    history: list[ModelMessage] = []
+    while True:
+        try:
+            prompt = click.prompt("you", prompt_suffix="> ", default="", show_default=False)
+        except (EOFError, click.Abort):
+            break
+        if not prompt.strip():
+            break
+        click.echo("forge> ", nl=False)
+        try:
+            result = asyncio.run(
+                run_turn(agent, prompt, deps=deps, history=history, on_text=_print_chunk)
+            )
+        except (ModelAPIError, AgentRunError) as exc:
+            click.echo(f"\nforge: model error: {exc}", err=True)
+            continue
+        history = result.messages
+        click.echo()
 
 
 @main.command()
 @click.argument("task")
 def run(task: str) -> None:
     """Run one task headless and exit."""
-    logger.debug("run requested: %s", task)
-    click.echo("forge run: not implemented yet (agent loop lands next).")
-    raise SystemExit(2)
+    agent = _make_agent()
+    deps = AgentDeps(cwd=Path.cwd())
+    try:
+        result = asyncio.run(run_turn(agent, task, deps=deps, on_text=_print_chunk))
+    except (ModelAPIError, AgentRunError) as exc:
+        click.echo(f"\nforge: model error: {exc}", err=True)
+        raise SystemExit(EXIT_MODEL) from exc
+    click.echo()
+    logger.info(
+        "run done: %d requests, %d tokens", result.usage.requests, result.usage.total_tokens
+    )
