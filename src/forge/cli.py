@@ -28,6 +28,7 @@ import logging  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 import click  # noqa: E402
+import pydantic_ai  # noqa: E402
 from pydantic_ai.exceptions import AgentRunError, ModelAPIError  # noqa: E402
 from pydantic_ai.messages import ModelMessage  # noqa: E402
 
@@ -36,6 +37,8 @@ from forge.agent import AgentDeps, ConfigError, build_agent, build_model, run_tu
 from forge.config import get_settings  # noqa: E402
 
 logger = logging.getLogger(__name__)
+# forge owns its terminal output: hide Pydantic AI's first-run banner.
+pydantic_ai.BANNER_ENABLED = False
 
 EXIT_CONFIG = 1
 EXIT_MODEL = 3
@@ -102,5 +105,8 @@ def run(task: str) -> None:
         raise SystemExit(EXIT_MODEL) from exc
     click.echo()
     logger.info(
-        "run done: %d requests, %d tokens", result.usage.requests, result.usage.total_tokens
+        "run done: model=%s, %d requests, %d tokens",
+        result.model_name,
+        result.usage.requests,
+        result.usage.total_tokens,
     )

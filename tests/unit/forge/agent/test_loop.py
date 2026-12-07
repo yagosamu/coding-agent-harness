@@ -10,6 +10,7 @@ async def test_streams_text_and_returns_output(tmp_path):
     assert result.output == "hello from forge"
     assert "".join(chunks) == "hello from forge"
     assert result.usage.requests == 1
+    assert result.model_name == "test"
 
 
 async def test_history_carries_across_turns(tmp_path):

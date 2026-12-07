@@ -43,7 +43,7 @@ def build_model(llm: LLMSettings) -> Model:
 
 
 def build_agent(model: Model) -> Agent[AgentDeps, str]:
-    agent = Agent(model, deps_type=AgentDeps, instructions=SYSTEM_PROMPT)
+    agent = Agent(model, name="forge", deps_type=AgentDeps, instructions=SYSTEM_PROMPT)
 
     @agent.instructions
     def working_directory(ctx: RunContext[AgentDeps]) -> str:

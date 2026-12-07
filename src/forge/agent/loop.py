@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
     ModelMessage,
+    ModelResponse,
     PartDeltaEvent,
     PartStartEvent,
     TextPart,
@@ -44,6 +45,7 @@ class TurnResult:
     output: str
     messages: list[ModelMessage]
     usage: RunUsage
+    model_name: str | None
 
 
 async def run_turn(
@@ -63,8 +65,22 @@ async def run_turn(
                         text = _text_of(event)
                         if text:
                             on_text(text)
-    assert run.result is not None
-    return TurnResult(output=run.result.output, messages=run.all_messages(), usage=run.usage)
+        assert run.result is not None
+        messages = run.all_messages()
+        return TurnResult(
+            output=run.result.output,
+            messages=messages,
+            usage=run.usage,
+            model_name=_answered_by(messages),
+        )
+
+
+def _answered_by(messages: list[ModelMessage]) -> str | None:
+    """The model that wrote the last response. A router like openrouter/free picks one per call."""
+    for message in reversed(messages):
+        if isinstance(message, ModelResponse):
+            return message.model_name
+    return None
 
 
 def _text_of(event: object) -> str | None:
