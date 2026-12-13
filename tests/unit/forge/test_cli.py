@@ -9,7 +9,7 @@ from forge.agent import build_agent
 @pytest.fixture
 def fake_agent(monkeypatch):
     monkeypatch.setattr(
-        cli, "_make_agent", lambda: build_agent(TestModel(custom_output_text="done"))
+        cli, "_make_agent", lambda: build_agent(TestModel(call_tools=[], custom_output_text="done"))
     )
 
 

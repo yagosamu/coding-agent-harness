@@ -21,14 +21,19 @@ from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 
-from forge.agent.deps import AgentDeps
 from forge.config import LLMSettings
+from forge.deps import AgentDeps
+from forge.tools import READ_ONLY_TOOLS
 
 SYSTEM_PROMPT = (
     "You are forge, a coding agent running in the user's terminal. Be concise and precise. "
-    "Never invent file contents or command output you have not seen. If you lack a tool "
-    "for something, say so plainly."
+    "Never invent file contents or command output you have not seen: look first with your "
+    "tools (glob to find files, grep to search, read to open). If you lack a tool for "
+    "something, say so plainly."
 )
+
+# O prompt agora diz quando usar cada ferramenta. Modelos menores, como os do openrouter/free,
+# seguem bem mais essa orientação explícita.
 
 
 class ConfigError(Exception):
@@ -43,7 +48,14 @@ def build_model(llm: LLMSettings) -> Model:
 
 
 def build_agent(model: Model) -> Agent[AgentDeps, str]:
-    agent = Agent(model, name="forge", deps_type=AgentDeps, instructions=SYSTEM_PROMPT)
+    agent = Agent(
+        model,
+        name="forge",
+        deps_type=AgentDeps,
+        instructions=SYSTEM_PROMPT,
+        tools=READ_ONLY_TOOLS,
+        retries={"tools": 3, "output": 3},
+    )
 
     @agent.instructions
     def working_directory(ctx: RunContext[AgentDeps]) -> str:

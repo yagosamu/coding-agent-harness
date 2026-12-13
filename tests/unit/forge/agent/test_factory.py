@@ -18,7 +18,7 @@ def test_builds_openrouter_chat_model():
 
 
 async def test_instructions_include_working_directory(tmp_path):
-    agent = build_agent(TestModel())
+    agent = build_agent(TestModel(call_tools=[]))
     result = await agent.run("hi", deps=AgentDeps(cwd=tmp_path))
     request = result.all_messages()[0]
     assert str(tmp_path) in (request.instructions or "")

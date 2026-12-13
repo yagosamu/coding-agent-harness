@@ -26,6 +26,7 @@ from dataclasses import dataclass
 
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
+    FunctionToolCallEvent,
     ModelMessage,
     ModelResponse,
     PartDeltaEvent,
@@ -35,9 +36,11 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.usage import RunUsage
 
-from forge.agent.deps import AgentDeps
+from forge.deps import AgentDeps
 
 OnText = Callable[[str], None]
+
+OnToolCall = Callable[[str, dict[str, object]], None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,8 +58,13 @@ async def run_turn(
     deps: AgentDeps,
     history: Sequence[ModelMessage] = (),
     on_text: OnText = lambda _text: None,
+    on_tool_call: OnToolCall = lambda _name, _args: None,
 ) -> TurnResult:
-    """Run the agent until it answers, streaming text through ``on_text``."""
+    """Run the agent until it answers.
+
+    The run alternates two kinds of node: a model request (we stream its text through
+    ``on_text``) and a tool-call step (we report each call through ``on_tool_call``).
+    """
     async with agent.iter(prompt, deps=deps, message_history=list(history)) as run:
         async for node in run:
             if Agent.is_model_request_node(node):
@@ -65,14 +73,26 @@ async def run_turn(
                         text = _text_of(event)
                         if text:
                             on_text(text)
-        assert run.result is not None
-        messages = run.all_messages()
-        return TurnResult(
-            output=run.result.output,
-            messages=messages,
-            usage=run.usage,
-            model_name=_answered_by(messages),
-        )
+            elif Agent.is_call_tools_node(node):
+                async with node.stream(run.ctx) as stream:
+                    async for event in stream:
+                        if isinstance(event, FunctionToolCallEvent):
+                            on_tool_call(event.part.tool_name, event.part.args_as_dict())
+    assert run.result is not None
+    messages = run.all_messages()
+    return TurnResult(
+        output=run.result.output,
+        messages=messages,
+        usage=run.usage,
+        model_name=_answered_by(messages),
+    )
+
+
+# is_model_request_node: o modelo está escrevendo, e o texto vai para o on_text.
+# is_call_tools_node: o modelo pediu ferramentas. O Pydantic AI as executa durante o stream,
+# e cada FunctionToolCallEvent avisa qual ferramenta foi chamada e com quais argumentos.
+
+# O ciclo se repete até o modelo responder só com texto. É o ReAct funcionando.
 
 
 def _answered_by(messages: list[ModelMessage]) -> str | None:

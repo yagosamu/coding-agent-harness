@@ -48,6 +48,12 @@ def _print_chunk(text: str) -> None:
     click.echo(text, nl=False)
 
 
+def _print_tool_call(name: str, args: dict[str, object]) -> None:
+    # Progress goes to stderr: stdout stays the answer only, so a script can capture it.
+    shown = ", ".join(f"{k}={v!r}" for k, v in args.items())
+    click.secho(f"\n  -> {name}({shown})", fg="bright_black", err=True)
+
+
 def _make_agent():
     try:
         return build_agent(build_model(get_settings().llm))
@@ -83,7 +89,14 @@ def chat(resume: str | None) -> None:
         click.echo("forge> ", nl=False)
         try:
             result = asyncio.run(
-                run_turn(agent, prompt, deps=deps, history=history, on_text=_print_chunk)
+                run_turn(
+                    agent,
+                    prompt,
+                    deps=deps,
+                    history=history,
+                    on_text=_print_chunk,
+                    on_tool_call=_print_tool_call,
+                )
             )
         except (ModelAPIError, AgentRunError) as exc:
             click.echo(f"\nforge: model error: {exc}", err=True)
@@ -99,7 +112,9 @@ def run(task: str) -> None:
     agent = _make_agent()
     deps = AgentDeps(cwd=Path.cwd())
     try:
-        result = asyncio.run(run_turn(agent, task, deps=deps, on_text=_print_chunk))
+        result = asyncio.run(
+            run_turn(agent, task, deps=deps, on_text=_print_chunk, on_tool_call=_print_tool_call)
+        )
     except (ModelAPIError, AgentRunError) as exc:
         click.echo(f"\nforge: model error: {exc}", err=True)
         raise SystemExit(EXIT_MODEL) from exc
